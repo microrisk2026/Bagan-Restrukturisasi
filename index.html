@@ -1286,7 +1286,7 @@
                                     <div class="info-row"><span>🎯 Minimal bayar agar status Bayar</span><b>${formatRupiah(Math.max(0, sisa + billingBulanan - adv))}</b></div>`;
                             })()}
                         <div class="info-note">💡 ${periodeIndex <= 3
-                            ? 'Dinilai <b>Bayar</b> jika akumulasi pembayaran ≥ akumulasi billing.'
+                            ? 'Dinilai <b>Bayar</b> jika akumulasi pembayaran ≥ akumulasi billing. Tidak bayar atau bayar sebagian = <b>Gagal Bayar</b>. Di akhir Periode 3, UT = DPD sebelum restruk + (jumlah periode Gagal Bayar × 30), walaupun tunggakan dilunasi sekaligus di akhir.'
                             : 'Dinilai <b>Bayar</b> jika advance + nominal bayar menutup sisa billing sebelumnya + billing periode ini. Selama masih ada sisa billing, status <b>Gagal Bayar</b> (UT +30). Kelebihan dana diteruskan sebagai <b>advance</b>.'}</div>
                         <div class="info-note">⏎ Setelah isi nominal, tekan tombol <b>⏎</b> / <b>Enter</b>, atau tunggu sebentar (otomatis).</div>
                     </div>
@@ -1427,18 +1427,18 @@
                         } else {
                             newState.ut = "1"; // SML 1
                         }
-                    } else if (billingNol) {
-                        // 2. Bom pembayaran di akhir (billing 0) tapi tidak tepat periode
-                        // -> kembali ke Kolek & DPD sebelum restruk
-                        newState.ut = dpdAwal.toString();
                     } else {
-                        // 3. Masih ada billing & tidak tepat bayar (min. 1 periode)
+                        // 2. Tidak tepat periode (min. 1 periode gagal bayar), baik billing sudah 0 maupun belum
                         // -> DPD Monitoring = DPD sebelum restruk + (N x 30)
-                        //    N = jumlah bulan billing yang belum terbayar di akhir masa monitoring
-                        //    (sisa 1x billing -> +30, 2x -> +60, 3x -> +90; sisa parsial dibulatkan ke atas)
-                        let nBulanNunggak = Math.min(3, Math.ceil(sisaBilling / billingBulanan));
-                        newState.nBulanNunggak = nBulanNunggak;
-                        newState.ut = (dpdAwal + (nBulanNunggak * 30)).toString();
+                        //    N = jumlah periode GAGAL BAYAR selama masa monitoring
+                        //    (periode dinilai gagal jika akumulasi bayar < akumulasi billing s.d. periode tsb,
+                        //     baik tidak bayar sama sekali maupun bayar sebagian)
+                        //    Contoh: P1 tidak bayar, P2 tidak bayar, P3 bayar 3x billing sekaligus
+                        //    -> N = 2 -> UT = DPD sebelum restruk + 60
+                        //    Pelunasan di akhir TIDAK menghapus periode gagal bayar sebelumnya.
+                        let nGagal = Math.min(3, nunggakCount);
+                        newState.nBulanNunggak = nGagal;
+                        newState.ut = (dpdAwal + (nGagal * 30)).toString();
                     }
 
                     let detail = getDetailKategori(parseInt(newState.ut));
@@ -1547,7 +1547,9 @@
                             ${periodeIndex <= 3
                                 ? `<div class="info-row"><span>📥 Akum. Bayar</span><b>${formatRupiah(cumPaid)}</b></div>
                                    <div class="info-row"><span>🧾 Akum. Billing</span><b>${formatRupiah(cumBilling)}</b></div>
-                                   <div class="info-row"><span>⚠️ Sisa Billing</span><b style="color: ${sisaBilling > 0 ? '#DC2626' : '#0857C3'};">${formatRupiah(sisaBilling)}</b></div>`
+                                   <div class="info-row"><span>⚠️ Sisa Billing</span><b style="color: ${sisaBilling > 0 ? '#DC2626' : '#0857C3'};">${formatRupiah(sisaBilling)}</b></div>
+                                   <div class="info-row"><span>❌ Periode Gagal Bayar s.d. kini</span><b style="color: ${newState.nunggakCount > 0 ? '#DC2626' : '#0857C3'};">${newState.nunggakCount}x</b></div>
+                                   ${periodeIndex === 3 && newState.isGagal ? `<div class="info-row info-sisa"><span>📐 UT = ${dpdAwal} + (${newState.nBulanNunggak} × 30)</span><b>${newState.ut}</b></div>` : ''}`
                                 : `${advanceMasuk > 0 ? `<div class="info-row"><span>⏪ Advance Masuk</span><b>${formatRupiah(advanceMasuk)}</b></div>` : ''}
                                    <div class="info-row"><span>🧮 Dana Tersedia</span><b>${formatRupiah(danaTersedia)}</b></div>
                                    <div class="info-row"><span>🧾 Billing</span><b>${formatRupiah(billingBulanan)}</b></div>
